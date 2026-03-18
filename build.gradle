@@ -1,0 +1,85 @@
+plugins {
+    id 'java'
+}
+
+allprojects {
+    group = 'com.asd.v12_2'
+    version = '12.2.2'
+
+    ext {
+        agronaVersion = '1.20.0'
+        lz4Version = '1.8.0'
+        commonsLangVersion = '3.12.0'
+        junitVersion = '5.9.1'
+    }
+
+    repositories {
+        mavenCentral()
+        maven {
+            url "https://maven.bookmap.com/maven2/releases/"
+        }
+    }
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'java-library'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+    
+    tasks.withType(JavaCompile) {
+        options.encoding = 'UTF-8'
+    }
+
+    dependencies {
+        constraints {
+            implementation "org.agrona:agrona:${agronaVersion}"
+            implementation "org.lz4:lz4-java:${lz4Version}"
+            implementation "org.apache.commons:commons-lang3:${commonsLangVersion}"
+            testImplementation "org.junit.jupiter:junit-jupiter:${junitVersion}"
+        }
+    }
+
+    test {
+        useJUnitPlatform()
+    }
+}
+
+apply from: "${rootDir}/gradle/version-check.gradle"
+
+tasks.register('verifyAlignment') {
+    group = 'verification'
+    description = 'Runs core, tools-replay, and capture-format tests.'
+    dependsOn 'verifySpecVersion', ':core:test', ':tools-replay:test', ':capture-format:test'
+}
+
+def allocSmokeEnabled = { ->
+    def raw = System.getenv('ALLOC_SMOKE') ?: System.getenv('CI_ALLOC_SMOKE')
+    if (raw == null) {
+        return false
+    }
+    def normalized = raw.toString().trim().toLowerCase()
+    return ['1', 'true', 'yes', 'y'].contains(normalized)
+}()
+
+tasks.register('allocSmoke') {
+    group = 'verification'
+    description = 'Runs allocation smoke check for the replay event loop.'
+    dependsOn ':tools-replay:allocSmokeRun'
+}
+
+tasks.named('verifyAlignment') {
+    if (allocSmokeEnabled) {
+        dependsOn 'allocSmoke'
+    }
+}
+
+tasks.register('specSmoke') {
+    group = 'verification'
+    description = 'Runs core/tools tests, builds tools-replay, and validates synthetic replay.'
+    dependsOn 'verifySpecVersion', ':core:test', ':tools-replay:test', ':tools-replay:fatJar', ':tools-replay:specSmokeRun'
+}

@@ -1,0 +1,28 @@
+// Version guardrails for spec alignment.
+
+def expectedSpecVersion = '12.2.2'
+
+tasks.register('verifySpecVersion') {
+    group = 'verification'
+    description = 'Fails if the repo version or jar names do not match the spec version.'
+    doLast {
+        def actualVersion = project.version?.toString()
+        if (actualVersion != expectedSpecVersion) {
+            throw new GradleException("Spec version mismatch: expected ${expectedSpecVersion}, got ${actualVersion}.")
+        }
+
+        def fatJarTask = project(':bookmap-addon').tasks.named('fatJar').get()
+        def jarName = fatJarTask.archiveFileName.get()
+        def expectedJarName = "asd-v${expectedSpecVersion}-addon.jar"
+        if (jarName != expectedJarName) {
+            throw new GradleException("Addon jar name mismatch: expected ${expectedJarName}, got ${jarName}.")
+        }
+
+        def jarFile = fatJarTask.archiveFile.get().asFile
+        if (jarFile.exists() && jarFile.name != expectedJarName) {
+            throw new GradleException("Built addon jar mismatch: expected ${expectedJarName}, got ${jarFile.name}.")
+        }
+
+        println "Spec version check ok: version=${actualVersion}, jar=${expectedJarName}"
+    }
+}

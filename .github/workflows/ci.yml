@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+      - name: Verify alignment
+        run: ./gradlew verifyAlignment -PskipBookmapAddon=true
+      - name: Spec smoke
+        run: ./gradlew specSmoke -PskipBookmapAddon=true
+      - name: Alloc smoke (optional)
+        if: env.ALLOC_SMOKE != ''
+        run: ./gradlew allocSmoke -PskipBookmapAddon=true

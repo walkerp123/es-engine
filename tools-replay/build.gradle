@@ -1,0 +1,97 @@
+plugins {
+    id 'java'
+}
+
+def apiCoreJar = file('../lib/api-core-7.6.0.29.jar')
+def apiSimplifiedJar = file('../lib/api-simplified-7.6.0.29.jar')
+def hasBookmapApi = apiCoreJar.exists() && apiSimplifiedJar.exists()
+
+dependencies {
+    implementation project(':capture-format')
+    implementation project(':core')
+    if (hasBookmapApi) {
+        implementation project(':bookmap-addon')
+    }
+    implementation 'org.agrona:agrona'
+    implementation 'org.lz4:lz4-java'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    if (hasBookmapApi) {
+        testImplementation files(apiCoreJar)
+        testImplementation files(apiSimplifiedJar)
+    }
+
+    // API dependencies required for ReplayPlayer/Reader/Recorder usage
+    if (hasBookmapApi) {
+        compileOnly files(apiCoreJar)
+        compileOnly files(apiSimplifiedJar)
+    }
+    compileOnly fileTree(dir: '../mavenLib', include: ['**/*.jar'])
+
+    implementation 'org.apache.commons:commons-lang3'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile) {
+    options.compilerArgs << "-Xlint:deprecation"
+}
+
+jar {
+    manifest {
+        attributes(
+            'Main-Class': 'com.asd.v12_2.replay.ReplayMain'
+        )
+    }
+}
+
+tasks.register('fatJar', Jar) {
+    archiveClassifier = 'all'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    manifest {
+        attributes(
+            'Main-Class': 'com.asd.v12_2.replay.ReplayMain'
+        )
+    }
+}
+
+tasks.register('specSmokeRun', JavaExec) {
+    group = 'verification'
+    description = 'Runs the synthetic capture replay smoke check.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.asd.v12_2.replay.SmokeReplayMain'
+}
+
+tasks.register('runGridSearch', JavaExec) {
+    group = 'quantitative'
+    description = 'Offline parameter grid search: (Total Fills * Win Rate) - Drawdown Penalty. Example: -PcapturePath=/path/to/capture.bin -Pparallelism=16'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.asd.v12_2.replay.ParameterGridSearch'
+    onlyIf { project.hasProperty('capturePath') }
+    if (project.hasProperty('capturePath')) {
+        args project.findProperty('capturePath')
+        args project.findProperty('parallelism') ?: '16'
+    }
+}
+
+tasks.register('allocSmokeRun', JavaExec) {
+    group = 'verification'
+    description = 'Runs allocation smoke check with JFR parsing.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.asd.v12_2.replay.AllocSmokeMain'
+    def maxAllocProp = System.getProperty('asd.alloc.smoke.maxBytes')
+    if (maxAllocProp) {
+        systemProperty 'asd.alloc.smoke.maxBytes', maxAllocProp
+    }
+    def jfrPathProp = System.getProperty('asd.alloc.smoke.jfrPath')
+    def jfrPathEnv = System.getenv('ASD_ALLOC_SMOKE_JFR_PATH')
+    def resolvedJfrPath = jfrPathProp ?: jfrPathEnv ?: "${buildDir}/alloc-smoke/alloc-smoke.jfr"
+    systemProperty 'asd.alloc.smoke.jfrPath', resolvedJfrPath
+}

@@ -1,0 +1,10 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Analyze Bookmap Logs",
+			"type": "shell",
+			"command": "LOG_FILE=\"$HOME/Library/Application Support/Bookmap/Logs/log_20260204_183257_718-common-01.txt\" && echo '=== 1. SIGNAL FUNNEL ===' && grep 'ALIVE' \"$LOG_FILE\" | tail -1 | grep -oE 'absAttempted=[0-9]+ absPromoted=[0-9]+ abs=[0-9]+ sweep=[0-9]+ sweepInto=[0-9]+ armed=[0-9]+ validated=[0-9]+ fired=[0-9]+ sent=[0-9]+' && echo '' && echo '=== 2. REJECTIONS ===' && grep 'ALIVE' \"$LOG_FILE\" | tail -1 | grep -oE 'rejectMinVol=[0-9]+ rejectMinLevels=[0-9]+ rejectZSweep=[0-9]+' && echo '' && echo '=== 3. CONFIG ===' && grep 'A3 config:' \"$LOG_FILE\" | tail -1"
+		}
+	]
+}

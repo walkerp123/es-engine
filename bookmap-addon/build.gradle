@@ -1,0 +1,160 @@
+// Use Bookmap 7.6.0.30 API jars extracted from running installation
+def bookmapApiCoreJar = file('../lib/bm-l1api.jar')
+def bookmapApiSimplifiedJar = file('../lib/bm-simplified-api-wrapper.jar')
+def bookmapMavenLibDir = file('../mavenLib')
+def skipBookmapAddon = (findProperty('skipBookmapAddon') ?: 'false').toString().toBoolean()
+
+dependencies {
+    implementation project(':core')
+
+    if (bookmapApiCoreJar.exists()) {
+        compileOnly files(bookmapApiCoreJar)
+    }
+    if (bookmapApiSimplifiedJar.exists()) {
+        compileOnly files(bookmapApiSimplifiedJar)
+    }
+    if (bookmapMavenLibDir.exists()) {
+        compileOnly fileTree(dir: bookmapMavenLibDir, include: ['**/*.jar'])
+    }
+
+    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation 'org.agrona:agrona'
+
+    testImplementation platform('org.junit:junit-bom:5.9.1')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    if (bookmapApiCoreJar.exists()) {
+        testImplementation files(bookmapApiCoreJar)
+    }
+    if (bookmapApiSimplifiedJar.exists()) {
+        testImplementation files(bookmapApiSimplifiedJar)
+    }
+}
+
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Creates a self-contained jar with runtime dependencies.'
+    archiveFileName = "asd-v${project.version}-addon.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    
+    manifest {
+        attributes(
+            'Implementation-Version': project.version,
+            'Build-Time': java.time.Instant.now().toString(),
+            'Bookmap-API-Version': '7.6.0.30',
+            'Bookmap-API-Compatible': '7.6.0.x',
+            'Main-Class': 'com.asd.v12_2.bookmap.AsdAddon'
+        )
+    }
+    
+    from sourceSets.main.output
+    
+    // Include all runtime dependencies (fat jar)
+    dependsOn configurations.runtimeClasspath
+    from {
+        configurations.runtimeClasspath
+            .findAll { !it.name.contains('api-') && !it.name.startsWith('bm-') }
+            .collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    
+    // Ensure annotation retention
+    metaInf {
+        from('src/main/java') {
+            include '**/*.java'
+        }
+    }
+    
+    doLast {
+        def jarFile = archiveFile.get().asFile
+        println "Built addon fat jar: ${jarFile}"
+    }
+}
+
+def resolveBookmapHome = {
+    def fromProp = project.findProperty('bookmapHome')
+    def fromEnv = System.getenv('BOOKMAP_HOME')
+    def value = (fromProp != null && fromProp.toString().trim())
+            ? fromProp.toString().trim()
+            : (fromEnv != null && fromEnv.toString().trim() ? fromEnv.toString().trim() : null)
+    if (!value) {
+        throw new GradleException(
+                "Missing Bookmap home. Provide -PbookmapHome=/path/to/Bookmap or set BOOKMAP_HOME.\n"
+                        + "Example: ./gradlew :bookmap-addon:installAll -PbookmapHome=/Users/<user>/Bookmap")
+    }
+    return value
+}
+
+tasks.register('installToBookmap') {
+    group = 'distribution'
+    description = 'Copies the fat addon jar into Bookmap API/Layer1ApiModules. Example: ./gradlew :bookmap-addon:installToBookmap -PbookmapHome=/Users/<user>/Bookmap'
+    dependsOn tasks.named('fatJar')
+    doLast {
+        def bookmapHome = resolveBookmapHome()
+        def jarFile = tasks.named('fatJar').get().archiveFile.get().asFile
+        def targetDir = file("${bookmapHome}/API/Layer1ApiModules")
+        targetDir.mkdirs()
+        copy {
+            from jarFile
+            into targetDir
+        }
+        def targetFile = new File(targetDir, jarFile.name)
+        println "Installed Bookmap addon jar: ${jarFile} -> ${targetFile}"
+    }
+}
+
+tasks.register('installLegacyAliasJar') {
+    group = 'distribution'
+    description = 'Copies the fat addon jar to legacy asd-engine-fat.jar. Example: ./gradlew :bookmap-addon:installLegacyAliasJar -PbookmapHome=/Users/<user>/Bookmap'
+    dependsOn tasks.named('fatJar')
+    doLast {
+        def bookmapHome = resolveBookmapHome()
+        def jarFile = tasks.named('fatJar').get().archiveFile.get().asFile
+        def targetDir = file("${bookmapHome}/es-engine/build/libs")
+        targetDir.mkdirs()
+        copy {
+            from jarFile
+            into targetDir
+            rename { "asd-engine-fat.jar" }
+        }
+        def targetFile = new File(targetDir, "asd-engine-fat.jar")
+        println "Installed legacy alias jar: ${jarFile} -> ${targetFile}"
+    }
+}
+
+tasks.register('installAll') {
+    group = 'distribution'
+    description = 'Builds the fat jar and installs to Bookmap + legacy alias (requires -PbookmapHome or BOOKMAP_HOME).'
+    dependsOn tasks.named('fatJar'), tasks.named('installToBookmap'), tasks.named('installLegacyAliasJar')
+    doFirst {
+        resolveBookmapHome()
+    }
+    doLast {
+        def bookmapHome = resolveBookmapHome()
+        def jarFile = tasks.named('fatJar').get().archiveFile.get().asFile
+        def primaryTarget = new File(file("${bookmapHome}/API/Layer1ApiModules"), jarFile.name)
+        def legacyTarget = file("${bookmapHome}/es-engine/build/libs/asd-engine-fat.jar")
+        println "InstallAll complete: ${jarFile} -> ${primaryTarget}"
+        println "InstallAll complete: ${jarFile} -> ${legacyTarget}"
+        if (!primaryTarget.exists() || !legacyTarget.exists()) {
+            throw new GradleException(
+                    "InstallAll failed to produce expected jars.\n"
+                            + "Expected: ${primaryTarget}\n"
+                            + "Expected: ${legacyTarget}")
+        }
+    }
+}
+
+def buildTimestamp = new Date().format("yyyy-MM-dd'T'HH:mm:ssXXX")
+tasks.withType(Jar).configureEach {
+    manifest {
+        attributes(
+                'Implementation-Version': project.version,
+                'Build-Time': buildTimestamp
+        )
+    }
+}
+
+if (skipBookmapAddon) {
+    tasks.withType(JavaCompile).configureEach { enabled = false }
+    tasks.withType(Test).configureEach { enabled = false }
+    tasks.matching { it.name in ['jar', 'fatJar'] }.configureEach { enabled = false }
+}
