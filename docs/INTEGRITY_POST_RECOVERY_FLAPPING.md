@@ -11,6 +11,8 @@ After replay `RESYNC -> OK` or replay-soft `SUSPECT -> OK`, the FSM now treats r
 - same-family burst memory observed during `RESYNC` or the recovered soft SUSPECT burst is promoted into a bounded recent-recovery memory window
 - a post-recovery cooldown opens immediately on the path that actually recovered and now lasts through the replay stable-OK window
 
+For the replay-soft path, this protection is now keyed to the real `SUSPECT -> OK` recovery transition. It is no longer implicitly disabled just because the session saw earlier hard faults. Soft recovery is blocked only by active hard-fault pressure, not by lifetime hard-fault history.
+
 During that window:
 - anomaly counters continue incrementing
 - logs still report the anomaly families
@@ -33,10 +35,14 @@ Replay keeps family memory for:
 - mixed orphan+mismatch bursts
 
 That memory is cleared only after a clean cooldown or a new dirty/resync cycle. It is not preserved forever, but it also is not dropped on the first clean touch. Soft-path engagement is surfaced explicitly through:
+- `replaySoftFastRecoverableSuspects`
+- `replaySoftFastRecoveries`
 - `replaySoftPostRecoveryCooldownApplied`
 - `replaySoftFamilyMemoryApplied`
 - `replaySoftCooldownIntervalsRemaining`
 
+`replaySoftFastRecoverableSuspects` now counts replay-soft `OK -> SUSPECT` bursts that were explicitly marked as bounded and recoverable.
+`replaySoftFastRecoveries` now increments on the actual `SUSPECT -> OK` recovery transition, not on a speculative pre-recovery branch.
 `replaySoftPostRecoveryCooldownApplied` now counts protected OK intervals while the replay-soft shield is actually active. It is no longer a log-only proxy that stays at zero unless the same interval also happened to carry a new anomaly touch.
 
 ## Blocked-State Carry Clearing

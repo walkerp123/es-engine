@@ -5446,6 +5446,10 @@ public class AsdAddon implements CustomModuleAdapter,
                 ? integrityFsm.replaySoftFamilyMemoryApplied() : 0L;
         int replaySoftCooldownIntervalsRemaining = integrityFsm != null
                 ? integrityFsm.replaySoftCooldownIntervalsRemaining() : 0;
+        long replaySoftFastRecoverableSuspects = integrityFsm != null
+                ? integrityFsm.replaySoftFastRecoverableSuspects() : 0L;
+        long replaySoftFastRecoveries = integrityFsm != null
+                ? integrityFsm.replaySoftFastRecoveries() : 0L;
         boolean integrityAllowsEntries = runtime != null && runtime.integrityAllowsEntries();
         boolean integrityHoldoffActive = runtime != null && runtime.integrityHoldoffActive();
         observeStableTradableWindow(
@@ -5470,7 +5474,7 @@ public class AsdAddon implements CustomModuleAdapter,
                 integrityBlocksDueToRecoveryCooldown,
                 integrityBlocksDueToStaleCarry);
         velox.api.layer1.common.Log.info(String.format(
-                "%s alias=%s integrityState=%s integrityAllowsEntries=%s integrityHoldoffActive=%s stableTradableWindowReached=%s sessionBlockedBy=%s integrityLatestBlockCause=%s sessionOutcome=%s anomalies[orphan=%d mismatch=%d crossed=%d soft=%d hard=%d] transitions[total=%d okToSuspect=%d suspectToOk=%d suspectToDirty=%d dirtyToResync=%d resyncToOk=%d] replayResync[deferred=%d orphan=%d mismatch=%d mixedSoft=%d crossed=%d] replayRecoveryStableOkWindows=%d replayRecoveryFailures=%d replayRecoveryBudgetUsed=%d replayRecoveryBudgetRemaining=%d replayRecoveryBudgetExhausted=%s lastRecoveryFailureReason=%s replayRecentBurstMemoryApplied=%d replayPostRebuildQuietSuppressions=%d replayPostRecoveryCooldownApplied=%d replayRecentRecoveryFamilyMemoryApplied=%d replayPostRecoveryCooldownIntervalsRemaining=%d replaySoftPostRecoveryCooldownApplied=%d replaySoftFamilyMemoryApplied=%d replaySoftCooldownIntervalsRemaining=%d replayHardFaultObserved=%d replayHardFaultSuppressedQuietWindow=%d replayHardFaultSuppressedBurstMemory=%d replayHardFaultRecoveryFailures=%d replayHardFaultBudgetUsed=%d replayHardFaultBudgetRemaining=%d replayHardFaultBudgetExhausted=%s replayStableOkWindowsAfterHardFault=%d lastHardFaultRecoveryFailureReason=%s replayHardFaultTruth=%s rebuilds[requested=%d effective=%d hardFaultEffective=%d suppressedDuplicate=%d suppressedInProgress=%d suppressedBudget=%d epoch=%d] integrityBlocksDueToActiveState=%d integrityBlocksDueToHoldoff=%d integrityBlocksDueToRecoveryCooldown=%d integrityBlocksDueToStaleCarry=%d integrityBlocksCleared=%d",
+                "%s alias=%s integrityState=%s integrityAllowsEntries=%s integrityHoldoffActive=%s stableTradableWindowReached=%s sessionBlockedBy=%s integrityLatestBlockCause=%s sessionOutcome=%s anomalies[orphan=%d mismatch=%d crossed=%d soft=%d hard=%d] transitions[total=%d okToSuspect=%d suspectToOk=%d suspectToDirty=%d dirtyToResync=%d resyncToOk=%d] replayResync[deferred=%d orphan=%d mismatch=%d mixedSoft=%d crossed=%d] replayRecoveryStableOkWindows=%d replayRecoveryFailures=%d replayRecoveryBudgetUsed=%d replayRecoveryBudgetRemaining=%d replayRecoveryBudgetExhausted=%s lastRecoveryFailureReason=%s replayRecentBurstMemoryApplied=%d replayPostRebuildQuietSuppressions=%d replayPostRecoveryCooldownApplied=%d replayRecentRecoveryFamilyMemoryApplied=%d replayPostRecoveryCooldownIntervalsRemaining=%d replaySoftFastRecoverableSuspects=%d replaySoftFastRecoveries=%d replaySoftPostRecoveryCooldownApplied=%d replaySoftFamilyMemoryApplied=%d replaySoftCooldownIntervalsRemaining=%d replayHardFaultObserved=%d replayHardFaultSuppressedQuietWindow=%d replayHardFaultSuppressedBurstMemory=%d replayHardFaultRecoveryFailures=%d replayHardFaultBudgetUsed=%d replayHardFaultBudgetRemaining=%d replayHardFaultBudgetExhausted=%s replayStableOkWindowsAfterHardFault=%d lastHardFaultRecoveryFailureReason=%s replayHardFaultTruth=%s rebuilds[requested=%d effective=%d hardFaultEffective=%d suppressedDuplicate=%d suppressedInProgress=%d suppressedBudget=%d epoch=%d] integrityBlocksDueToActiveState=%d integrityBlocksDueToHoldoff=%d integrityBlocksDueToRecoveryCooldown=%d integrityBlocksDueToStaleCarry=%d integrityBlocksCleared=%d",
                 logPrefix("INTEGRITY_SUMMARY"),
                 alias != null ? alias : "unknown",
                 integrityState,
@@ -5507,6 +5511,8 @@ public class AsdAddon implements CustomModuleAdapter,
                 replayPostRecoveryCooldownApplied,
                 replayRecentRecoveryFamilyMemoryApplied,
                 replayPostRecoveryCooldownIntervalsRemaining,
+                replaySoftFastRecoverableSuspects,
+                replaySoftFastRecoveries,
                 replaySoftPostRecoveryCooldownApplied,
                 replaySoftFamilyMemoryApplied,
                 replaySoftCooldownIntervalsRemaining,

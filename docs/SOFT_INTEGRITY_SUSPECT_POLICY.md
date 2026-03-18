@@ -31,6 +31,7 @@ Live behavior is unchanged.
 When replay-soft `SUSPECT -> OK` succeeds:
 - residual replay interval carry is cleared before the next OK interval is judged
 - the recovered soft family is remembered
+- the recovered SUSPECT path is classified as soft-recoverable on the actual `OK -> SUSPECT -> OK` branch, not only on the rebuild path
 - a bounded replay-only soft cooldown starts and is kept at least as long as the replay stable-OK window
 - the next same-family soft interval requires stronger persistence before it can redowngrade again
 
@@ -39,14 +40,23 @@ This policy is intended to protect the actual noisy runtime path, not only the r
 ## Soft Post-Recovery Counters
 
 The soft post-recovery shield is surfaced through:
+- `replaySoftFastRecoverableSuspects`
+- `replaySoftFastRecoveries`
 - `replaySoftPostRecoveryCooldownApplied`
 - `replaySoftFamilyMemoryApplied`
 - `replaySoftCooldownIntervalsRemaining`
 
 Interpretation:
+- `replaySoftFastRecoverableSuspects` means a replay-soft `OK -> SUSPECT` burst was explicitly classified as recoverable
+- `replaySoftFastRecoveries` means that same class of replay-soft SUSPECT actually returned to `OK`
 - `replaySoftPostRecoveryCooldownApplied` means an OK interval actually remained under the recovered soft cooldown shield
 - `replaySoftFamilyMemoryApplied` means the same recent soft family was explicitly recognized and protected
 - `replaySoftCooldownIntervalsRemaining` shows whether that shield is still active
+
+Historical replay hard-fault counts do not disable this path by themselves. Soft recovery is blocked only when hard-fault pressure is still active, such as:
+- a current crossed-book interval
+- an active hard-fault recovery window
+- active hard-fault burst memory that has not yet decayed
 
 ## Stale Carry Rules
 

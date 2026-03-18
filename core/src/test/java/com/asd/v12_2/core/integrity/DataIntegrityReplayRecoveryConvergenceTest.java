@@ -120,7 +120,7 @@ class DataIntegrityReplayRecoveryConvergenceTest {
     }
 
     @Test
-    void suspectToOkRecoveryStartsSoftPostRecoveryCooldown() {
+    void suspectToOkReplayRecoveryStartsSoftCooldown() {
         DataIntegrityFsm fsm = new DataIntegrityFsm();
         fsm.setReplayOrphanRequiresConsecutiveIntervals(true);
         fsm.setReplayLiquidityMismatchRequiresConsecutiveIntervals(true);
@@ -151,24 +151,41 @@ class DataIntegrityReplayRecoveryConvergenceTest {
         fsm.setLiquidityMismatchSuspectThreshold(2);
         fsm.setReplayRecoveryConvergencePolicy(1, 3, 2, 6);
 
-        for (int interval = 0; interval < 5; interval++) {
+        fsm.onOverflow();
+        assertEquals(DataIntegrityFsm.State.DIRTY, fsm.state());
+        fsm.beginResync();
+        fsm.resyncComplete(true, 1_000_000_000L);
+        fsm.onInterval(2_000_000_000L);
+        fsm.onInterval(3_000_000_000L);
+        fsm.onInterval(4_000_000_000L);
+        assertEquals(DataIntegrityFsm.State.OK, fsm.state());
+        assertEquals(1L, fsm.replayRecoveryStableOkWindows());
+
+        long nowNs = 5_000_000_000L;
+        int intervalsToSuspect = 0;
+        while (fsm.state() == DataIntegrityFsm.State.OK && intervalsToSuspect < 16) {
             fsm.onOrphanUpdate();
-            fsm.onInterval(1_000_000_000L + (interval * 1_000_000_000L));
+            fsm.onInterval(nowNs);
+            nowNs += 1_000_000_000L;
+            intervalsToSuspect++;
         }
         assertEquals(DataIntegrityFsm.State.SUSPECT, fsm.state());
+        assertTrue(intervalsToSuspect < 16);
         assertTrue(fsm.replaySoftFastRecoverableSuspects() >= 1L);
 
-        fsm.onInterval(6_000_000_000L);
+        fsm.onInterval(nowNs);
+        nowNs += 1_000_000_000L;
         assertEquals(DataIntegrityFsm.State.OK, fsm.state());
         assertTrue(fsm.replaySoftFastRecoveries() >= 1L);
 
-        fsm.onInterval(7_000_000_000L);
+        fsm.onInterval(nowNs);
+        nowNs += 1_000_000_000L;
         assertTrue(fsm.replaySoftPostRecoveryCooldownApplied() >= 1L);
         int remainingAfterQuietWindow = fsm.replaySoftCooldownIntervalsRemaining();
         assertTrue(remainingAfterQuietWindow > 0);
 
         fsm.onOrphanUpdate();
-        fsm.onInterval(8_000_000_000L);
+        fsm.onInterval(nowNs);
 
         assertEquals(DataIntegrityFsm.State.OK, fsm.state());
         assertTrue(fsm.replaySoftPostRecoveryCooldownApplied() >= 1L);

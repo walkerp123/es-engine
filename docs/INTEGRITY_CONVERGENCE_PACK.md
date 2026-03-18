@@ -63,9 +63,10 @@ During this period:
 - anomalies continue counting
 - replay recovery failure still uses explicit `RECOVERY_FAILED_*` reasons
 - same-family burst memory survives transient `OK`
-- replay-soft fast recovery is disabled so `OK <-> SUSPECT` chatter does not bounce immediately
+- replay-soft fast recovery is now classified on the actual `OK -> SUSPECT -> OK` path instead of being effectively limited to the rebuild path
 - `RESYNC -> OK` clears residual interval carry so the first healthy replay interval does not inherit stale orphan/mismatch persistence
 - replay-soft `SUSPECT -> OK` also clears residual interval carry and opens a soft cooldown that lasts through the stable-OK window
+- earlier hard-fault history does not permanently disable replay-soft recovery; only active hard-fault pressure can suppress the soft recovery shield
 
 The recent-recovery family memory is cleared only after the replay cooldown finishes cleanly or a new dirty/resync cycle begins.
 
@@ -97,6 +98,8 @@ The authoritative replay integrity story is the combination of:
 - `lastRecoveryFailureReason`
 - `lastHardFaultRecoveryFailureReason`
 - `replayHardFaultTruth`
+- `replaySoftFastRecoverableSuspects`
+- `replaySoftFastRecoveries`
 - late-session `INTEGRITY_SUMMARY`
 
 `INTEGRITY_SUMMARY` must explain:

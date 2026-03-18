@@ -808,9 +808,6 @@ public final class DataIntegrityFsm {
                     ? REPLAY_SOFT_FAST_RECOVER_NS
                     : CLEAN_NS_TO_RECOVER;
             if (quietSuspectInterval && (cleanIntervals >= cleanThreshold || elapsed >= elapsedThreshold)) {
-                if (replaySoftSuspectFastRecoverable) {
-                    replaySoftFastRecoveries++;
-                }
                 transitionToOkWithHoldoff(nowNs);
             }
             suspectIntervalHadSoftActivity = false;
@@ -861,6 +858,9 @@ public final class DataIntegrityFsm {
         State previousState = state;
         boolean recoveredSoftOrphan = previousState == State.SUSPECT && replayCurrentSoftSuspectSawOrphanBurst;
         boolean recoveredSoftMismatch = previousState == State.SUSPECT && replayCurrentSoftSuspectSawMismatchBurst;
+        boolean recoveredReplaySoftSuspect = previousState == State.SUSPECT
+                && replaySoftSuspectFastRecoverable
+                && (recoveredSoftOrphan || recoveredSoftMismatch);
         transition(State.OK);
         if (state == State.OK && previousState != State.OK) {
             okEnteredNs = nowNs;
@@ -871,7 +871,8 @@ public final class DataIntegrityFsm {
                 promoteReplayResyncBurstMemoryToRecentRecovery();
                 startReplayRecoveryWindow();
                 startReplayPostRecoveryCooldown();
-            } else if (previousState == State.SUSPECT && (recoveredSoftOrphan || recoveredSoftMismatch)) {
+            } else if (recoveredReplaySoftSuspect) {
+                replaySoftFastRecoveries++;
                 resetRecoveredIntegrityCarry();
                 promoteReplaySoftSuspectMemoryToRecentRecovery(recoveredSoftOrphan, recoveredSoftMismatch);
                 startReplaySoftPostRecoveryCooldown();
@@ -1285,7 +1286,7 @@ public final class DataIntegrityFsm {
     }
 
     private int replayOrphanRecentSuspectExtraIntervals() {
-        if (hardAnomalyCount() > 0
+        if (hasReplaySoftHardFaultPressure()
                 || intervalOrphanActivityCount <= 0
                 || replayRecentOrphanSuspectMemoryIntervalsRemaining <= 0
                 || replayRecentOrphanSuspectBursts <= 0) {
@@ -1317,7 +1318,7 @@ public final class DataIntegrityFsm {
     }
 
     private int replayMismatchRecentSuspectExtraIntervals() {
-        if (hardAnomalyCount() > 0
+        if (hasReplaySoftHardFaultPressure()
                 || intervalLiquidityMismatchCount <= 0
                 || intervalLiquidityMismatchCount > REPLAY_SOFT_MISMATCH_BURST_COUNT_MAX
                 || intervalMismatchMaxRemaining > REPLAY_SOFT_MISMATCH_BURST_REMAINING_MAX
@@ -1394,6 +1395,14 @@ public final class DataIntegrityFsm {
             return replaySoftPostRecoveryCooldownIntervals;
         }
         return Math.max(replaySoftPostRecoveryCooldownIntervals, replayRecoveryStableOkIntervals);
+    }
+
+    private boolean hasReplaySoftHardFaultPressure() {
+        return intervalCrossedBookCount > 0
+                || replayHardFaultAwaitingStableOk
+                || replayHardFaultQuietIntervalsRemaining > 0
+                || replayHardFaultBurstMemoryIntervalsRemaining > 0
+                || replayRecentRecoverySawHardFaultBurst;
     }
 
     private int replaySoftFamilyMemoryExtraConfirmIntervals(boolean orphanFamily) {
@@ -1528,15 +1537,17 @@ public final class DataIntegrityFsm {
     }
 
     private boolean isTinyReplayOrphanInterval() {
-        return hardAnomalyCount() == 0 && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_TINY_MAX;
+        return !hasReplaySoftHardFaultPressure()
+                && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_TINY_MAX;
     }
 
     private boolean isMediumReplayOrphanInterval() {
-        return hardAnomalyCount() == 0 && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_MEDIUM_MAX;
+        return !hasReplaySoftHardFaultPressure()
+                && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_MEDIUM_MAX;
     }
 
     private boolean isBurstReplayOrphanInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalOrphanActivityCount > REPLAY_SOFT_ORPHAN_MEDIUM_MAX
                 && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_BURST_MAX
                 && priorIntervalOrphanActivityCount > 0
@@ -1544,13 +1555,13 @@ public final class DataIntegrityFsm {
     }
 
     private boolean isDenseReplayOrphanInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalOrphanActivityCount > REPLAY_SOFT_ORPHAN_BURST_MAX
                 && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_DENSE_MAX;
     }
 
     private boolean isStormReplayOrphanInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalOrphanActivityCount > REPLAY_SOFT_ORPHAN_DENSE_MAX;
     }
 
@@ -1559,19 +1570,19 @@ public final class DataIntegrityFsm {
     }
 
     private boolean isTinyReplayMismatchInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalLiquidityMismatchCount <= REPLAY_SOFT_MISMATCH_TINY_COUNT_MAX
                 && intervalMismatchMaxRemaining <= REPLAY_SOFT_MISMATCH_TINY_REMAINING_MAX;
     }
 
     private boolean isMediumReplayMismatchInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalLiquidityMismatchCount <= REPLAY_SOFT_MISMATCH_MEDIUM_COUNT_MAX
                 && intervalMismatchMaxRemaining <= REPLAY_SOFT_MISMATCH_MEDIUM_REMAINING_MAX;
     }
 
     private boolean isBurstReplayMismatchInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && intervalLiquidityMismatchCount > REPLAY_SOFT_MISMATCH_MEDIUM_COUNT_MAX
                 && intervalLiquidityMismatchCount <= REPLAY_SOFT_MISMATCH_BURST_COUNT_MAX
                 && intervalMismatchMaxRemaining <= REPLAY_SOFT_MISMATCH_BURST_REMAINING_MAX
@@ -1583,7 +1594,7 @@ public final class DataIntegrityFsm {
     }
 
     private boolean isEscalatedReplayMismatchInterval() {
-        return hardAnomalyCount() == 0
+        return !hasReplaySoftHardFaultPressure()
                 && (intervalLiquidityMismatchCount > REPLAY_SOFT_MISMATCH_BURST_COUNT_MAX
                 || intervalMismatchMaxRemaining > REPLAY_SOFT_MISMATCH_BURST_REMAINING_MAX);
     }
@@ -2202,7 +2213,7 @@ public final class DataIntegrityFsm {
                                 REPLAY_SOFT_MISMATCH_RECENT_SUSPECT_MEMORY_INTERVALS;
                     }
                 }
-                replaySoftSuspectFastRecoverable = shouldAllowReplaySoftFastRecovery();
+                replaySoftSuspectFastRecoverable = isReplaySoftRecoverableSuspect();
                 if (replaySoftSuspectFastRecoverable) {
                     replaySoftFastRecoverableSuspects++;
                     suspectIntervalHadSoftActivity = true;
@@ -2269,27 +2280,27 @@ public final class DataIntegrityFsm {
         }
     }
 
-    private boolean shouldAllowReplaySoftFastRecovery() {
-        if (hardAnomalyCount() > 0) {
+    private boolean isReplaySoftRecoverableSuspect() {
+        if (!replayRecoveryConvergenceEnabled || hasReplaySoftHardFaultPressure()) {
             return false;
         }
-        if (replayRecoveryAwaitingStableOk
-                || replayHardFaultAwaitingStableOk
-                || replayPostRecoveryCooldownIntervalsRemaining > 0
-                || replaySoftCooldownIntervalsRemaining > 0
-                || replayRecentRecoverySawOrphanBurst
-                || replayRecentRecoverySawMismatchBurst
-                || replaySoftRecentRecoverySawOrphanBurst
-                || replaySoftRecentRecoverySawMismatchBurst
-                || replayRecentRecoverySawHardFaultBurst) {
-            return false;
+        boolean orphanFamily = lastReason == Reason.ORPHAN_UPDATE || replayCurrentSoftSuspectSawOrphanBurst;
+        boolean mismatchFamily = lastReason == Reason.LIQUIDITY_MISMATCH || replayCurrentSoftSuspectSawMismatchBurst;
+        if (orphanFamily && mismatchFamily) {
+            return replayOrphanRequiresConsecutiveIntervals
+                    && replayLiquidityMismatchRequiresConsecutiveIntervals
+                    && intervalOrphanActivityCount > 0
+                    && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_BURST_MAX
+                    && intervalLiquidityMismatchCount > 0
+                    && intervalLiquidityMismatchCount <= REPLAY_SOFT_MISMATCH_BURST_COUNT_MAX
+                    && intervalMismatchMaxRemaining <= REPLAY_SOFT_MISMATCH_BURST_REMAINING_MAX;
         }
-        if (lastReason == Reason.ORPHAN_UPDATE) {
+        if (orphanFamily) {
             return replayOrphanRequiresConsecutiveIntervals
                     && intervalOrphanActivityCount > 0
                     && intervalOrphanActivityCount <= REPLAY_SOFT_ORPHAN_BURST_MAX;
         }
-        if (lastReason == Reason.LIQUIDITY_MISMATCH) {
+        if (mismatchFamily) {
             return replayLiquidityMismatchRequiresConsecutiveIntervals
                     && intervalLiquidityMismatchCount > 0
                     && intervalLiquidityMismatchCount <= REPLAY_SOFT_MISMATCH_BURST_COUNT_MAX

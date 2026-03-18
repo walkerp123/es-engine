@@ -41,6 +41,44 @@ class DataIntegrityStateOscillationTest {
     }
 
     @Test
+    void replaySoftRecoveryStillEngagesAfterEarlierHardFaultHistory() {
+        DataIntegrityFsm fsm = configuredReplayFsm(1, 3, 2, 8);
+
+        fsm.onOverflow();
+        assertEquals(DataIntegrityFsm.State.DIRTY, fsm.state());
+        fsm.beginResync();
+        fsm.resyncComplete(true, 1_000_000_000L);
+        fsm.onInterval(2_000_000_000L);
+        fsm.onInterval(3_000_000_000L);
+        fsm.onInterval(4_000_000_000L);
+        assertEquals(DataIntegrityFsm.State.OK, fsm.state());
+
+        long nowNs = 5_000_000_000L;
+        int intervalsToSuspect = 0;
+        while (fsm.state() == DataIntegrityFsm.State.OK && intervalsToSuspect < 16) {
+            fsm.onOrphanUpdate();
+            fsm.onInterval(nowNs);
+            nowNs += 1_000_000_000L;
+            intervalsToSuspect++;
+        }
+        assertEquals(DataIntegrityFsm.State.SUSPECT, fsm.state());
+        assertTrue(intervalsToSuspect < 16);
+        assertTrue(fsm.replaySoftFastRecoverableSuspects() >= 1L);
+
+        fsm.onInterval(nowNs);
+        nowNs += 1_000_000_000L;
+        assertEquals(DataIntegrityFsm.State.OK, fsm.state());
+        assertTrue(fsm.replaySoftFastRecoveries() >= 1L);
+
+        fsm.onOrphanUpdate();
+        fsm.onInterval(nowNs);
+
+        assertEquals(DataIntegrityFsm.State.OK, fsm.state());
+        assertTrue(fsm.replaySoftPostRecoveryCooldownApplied() >= 1L);
+        assertTrue(fsm.replaySoftFamilyMemoryApplied() >= 1L);
+    }
+
+    @Test
     void replayConvergenceBoundedRunReachesStableTradableWindowOrFailsTruthfully() {
         long[] convergentNowNs = {1_000_000_000L};
         DataIntegrityFsm convergent = configuredReplayFsm(1, 1, 2, 8);
